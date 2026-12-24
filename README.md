@@ -2,7 +2,9 @@
 
 A video is one JSON file. An AI edits the file, and the engine makes the video on your own computer.
 
-It removes pauses, cuts between words, adds word-by-word captions, titles, b-roll and music, and only makes the parts that changed again. One Python file, no account, no upload.
+It removes pauses, cuts between words, cuts photos and clips to a beat, adds captions, titles, colour looks, transitions, sound effects, b-roll and music, and only makes the parts that changed again. One Python file, no account, no upload.
+
+![Every look, effect and transition](assets/gallery.webp)
 
 ## Use it with Claude Code
 
@@ -11,7 +13,7 @@ It removes pauses, cuts between words, adds word-by-word captions, titles, b-rol
 /plugin install video-engine@ai-kits
 ```
 
-Then say: *"Edit talk.mp4 into a 40 second reel."*
+Then say: *"Edit talk.mp4 into a 40 second reel"* or *"Cut these photos to song.mp3."*
 
 ## Use it with any other AI
 
@@ -30,6 +32,8 @@ python engine.py render edit.json -o out.mp4
 
 Without the speech model, `python engine.py rough talk.mp4 -o edit.json` cuts on silence instead.
 
+To cut photos and clips to a song: `python engine.py montage song.mp3 a.jpg b.mp4 c.jpg -o edit.json`, then render.
+
 ## What is inside
 
 | Skill | Job |
@@ -37,15 +41,24 @@ Without the speech model, `python engine.py rough talk.mp4 -o edit.json` cuts on
 | `edit-video` | The whole job, from recording to finished file |
 | `find-moments` | Picks the best parts of a long recording |
 | `captions-and-hooks` | Openings, on-screen titles, captions and post text |
+| `video-formats` | Picks a structure: list, myth and fact, how to, story and more |
+| `style-and-motion` | Colour, effects, zooms, transitions, caption styles and sounds |
+| `beat-montage` | Cuts photos and clips to the beat of a song |
+| `ai-shots` | Writes prompts for AI video tools that turn a photo into a shot |
 | `make-ad` | Short ads from real product facts |
 | `review-cut` | Checks a draft before you post it |
+
+`assets/` holds 6 looks and 7 sound effects, all made by one small script you can change.
 
 The file format is in [EDIT-FILE.md](EDIT-FILE.md).
 
 ## Limits
 
-- No screen recording, colour grading, transitions or green screen.
+- No screen recording, green screen or captions behind a person.
+- The beat finder needs a steady beat. It can be wrong on live music and songs without drums.
 - An AI sees stills and words, not movement or music. Watch the result before you post it.
 - Tested on Windows with FFmpeg 9. It should run on macOS and Linux, but that is not tested yet.
+
+The idea to cover formats, beat edits and local effects came from *200+ Claude Video Codes* by Maverick AI (@MavGPT). The code, skills, looks and sounds here are our own.
 
 MIT licence. FFmpeg and faster-whisper have their own licences.

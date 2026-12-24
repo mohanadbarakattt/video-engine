@@ -14,6 +14,7 @@ description: Use to write the opening line, on-screen title, captions, post titl
 ## Captions
 - Read every word against what was said. Fix names, numbers and brand names in `words.json`; keep the times.
 - 3 to 5 words at a time for tall videos, up to 7 for wide ones: `"captions": {"on": true, "words": 4}`.
+- Pick one style and keep it: `active`, `pop`, `box`, `clean` or `build`.
 - Keep them off faces and out of the bottom fifth of a tall video, where the app puts its buttons. `"place": 0.72` means 72% of the way down.
 - Arabic works. Use a font that has Arabic letters and check a still, because one wrong font shows empty boxes.
 

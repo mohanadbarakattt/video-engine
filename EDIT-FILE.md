@@ -29,4 +29,34 @@ One JSON file holds the whole video. Times are seconds in the original recording
 | `broll` | Pictures or footage over the main track. The main sound keeps playing |
 | `music` | Loops to fit, gets quieter under speech and fades out at the end |
 
-Sound is evened out to -14 LUFS. Rendered parts are kept in a `.engine` folder beside the edit file, which you can delete at any time.
+## Style
+
+Everything here is optional. `assets/gallery.webp` shows each look, effect and transition.
+
+```json
+{
+  "look": "cinema",
+  "clips": [
+    { "source": "talk", "in": 12.4, "out": 18.9, "move": "push-in" },
+    { "source": "talk", "in": 31.0, "out": 33.0, "speed": 0.5, "enter": "flash", "effect": "film", "look": "faded" }
+  ],
+  "titles": [{ "text": "Day one", "at": 0, "length": 2, "style": "big" }],
+  "captions": { "on": true, "style": "box" },
+  "sounds": [{ "sound": "whoosh", "at": 6.4, "volume": 0.3 }]
+}
+```
+
+| Key | Where | Values |
+|---|---|---|
+| `look` | whole video, or one clip | `warm` `cinema` `faded` `mono` `night` `vivid`, or your own `.cube` file. `none` turns it off for a clip |
+| `effect` | clip | `film` (grain, dark corners) `vhs` `split` (red and blue apart) `tiny` (toy town: sharp in the middle, soft above and below) |
+| `move` | clip | `push-in` `pull-out` `punch` (closer for the whole clip) `shake` |
+| `speed` | clip | 0.25 to 4. Sound keeps its pitch, and captions and `at` times follow the new length |
+| `enter` | clip | How it arrives from the clip before: `dip` (through black) `flash` `zoom` `whip` `glitch`. The length does not change |
+| `style` | captions | `active` (spoken word coloured) `pop` (one big word) `box` `clean` (small, lower case) `build` (words arrive one by one) |
+| `style` | a title | `plain` (top) `big` (middle) `box` (top) `lower` (bottom left, for names) |
+| `sounds` | whole video | `whoosh` `pop` `click` `hit` `riser` `shutter` `ding`, or your own file |
+
+Looks and effects apply to the main clips, not to `broll`. The looks and sounds are made by `assets/make.py` from maths, so they are free to use under the same MIT licence.
+
+Sound is evened out to -14 LUFS (videos of 3 seconds or more). Rendered parts are kept in a `.engine` folder beside the edit file, which you can delete at any time.

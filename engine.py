@@ -3,6 +3,7 @@
 
   python engine.py words  talk.mp4 -o words.json        listen, and time every word (needs faster-whisper)
   python engine.py rough  talk.mp4 -o edit.json         first cut: pauses and "um" removed
+  python engine.py montage song.mp3 a.mp4 b.jpg -o edit.json   pictures and footage cut on the beat
   python engine.py check  edit.json                     find problems before rendering
   python engine.py render edit.json -o out.mp4          make the video; only changed parts are made again
   python engine.py sheet  out.mp4 -o sheet.jpg          stills on one page, so an AI can look at the result
@@ -18,11 +19,18 @@ import math
 import re
 import subprocess
 import sys
+from array import array
 from pathlib import Path
 
 DEFAULTS = {"size": [1080, 1920], "fps": 30, "fit": "crop"}
 FILLERS = {"um", "umm", "uh", "uhm", "erm", "hmm", "mmm"}
 IMAGES = {".png", ".jpg", ".jpeg", ".webp"}
+ASSETS = Path(__file__).resolve().parent / "assets"
+MOVES = ("push-in", "pull-out", "punch", "shake")
+EFFECTS = ("film", "vhs", "split", "tiny")
+ENTERS = ("dip", "flash", "zoom", "whip", "glitch")
+CAPTIONS = ("active", "pop", "box", "clean", "build")
+TITLES = ("plain", "big", "box", "lower")
 
 
 class EditError(Exception):
@@ -67,6 +75,12 @@ def file(edit: dict, name: str) -> Path:
     return (edit["_dir"] / name).resolve()
 
 
+def asset(edit: dict, name: str, kind: str, ext: str) -> Path:
+    """A built-in look or sound by name, or your own file."""
+    own = ASSETS / kind / f"{name}{ext}"
+    return own if re.fullmatch(r"[a-z-]+", str(name)) and own.is_file() else file(edit, str(name))
+
+
 def frames(edit: dict, seconds: float) -> int:
     return round(seconds * edit["fps"])
 
@@ -75,7 +89,7 @@ def layout(edit: dict) -> list[dict]:
     """Every clip with the second it starts at in the finished video. Lengths are whole frames, so sound never drifts."""
     out, at = [], 0
     for c in edit["clips"]:
-        n = frames(edit, c["out"] - c["in"])
+        n = frames(edit, (c["out"] - c["in"]) / c.get("speed", 1))
         out.append({**c, "start": at / edit["fps"], "length": n / edit["fps"], "frames": n})
         at += n
     return out
@@ -93,8 +107,9 @@ def spoken(edit: dict) -> list[dict]:
         for w in words.get(c["source"], []):
             mid = (w["start"] + w["end"]) / 2
             if c["in"] <= mid < c["out"]:
-                s = max(w["start"], c["in"]) - c["in"] + c["start"]
-                e = min(w["end"], c["out"]) - c["in"] + c["start"]
+                speed = c.get("speed", 1)
+                s = (max(w["start"], c["in"]) - c["in"]) / speed + c["start"]
+                e = (min(w["end"], c["out"]) - c["in"]) / speed + c["start"]
                 out.append({"word": w["word"].strip(), "start": s, "end": e})
     return out
 
@@ -123,12 +138,26 @@ def check(edit: dict) -> tuple[list[str], list[str]]:
             bad.append(f"clip {i}: out must be later than in")
         elif c["in"] < 0 or (not m["image"] and c["out"] > m["length"] + 0.1):
             bad.append(f"clip {i}: {c['in']}-{c['out']} is outside the recording ({m['length']:.2f} s)")
+        if not 0.25 <= c.get("speed", 1) <= 4:
+            bad.append(f"clip {i}: speed goes from 0.25 (slow) to 4 (fast)")
+        for key, known in (("move", MOVES), ("effect", EFFECTS), ("enter", ENTERS)):
+            if c.get(key) and c[key] not in known:
+                bad.append(f'clip {i}: {key} "{c[key]}" is not one of {", ".join(known)}')
         crop = c.get("crop")
         if crop and not (len(crop) == 4 and all(0 <= n <= 1 for n in crop) and crop[2] > 0 and crop[3] > 0 and crop[0] + crop[2] <= 1.001 and crop[1] + crop[3] <= 1.001):
             bad.append(f"clip {i}: crop is [x, y, width, height] as parts of the picture, from 0 to 1")
     for b in edit.get("broll", []):
         if b.get("source") not in edit["sources"]:
             bad.append(f'b-roll: unknown source "{b.get("source")}"')
+    for name in {edit.get("look"), *(c.get("look") for c in edit["clips"])} - {None, "none"}:
+        if not asset(edit, name, "looks", ".cube").is_file():
+            bad.append(f'look "{name}" not found: use {", ".join(sorted(p.stem for p in (ASSETS / "looks").glob("*.cube")))}, or a .cube file')
+    for x in edit.get("sounds", []):
+        if not asset(edit, x["sound"], "sounds", ".wav").is_file():
+            bad.append(f'sound "{x["sound"]}" not found: use {", ".join(sorted(p.stem for p in (ASSETS / "sounds").glob("*.wav")))}, or a file')
+    for name, known in [((edit.get("captions") or {}).get("style"), CAPTIONS), *((t.get("style"), TITLES) for t in edit.get("titles", []))]:
+        if name and name not in known:
+            bad.append(f'text style "{name}" is not one of {", ".join(known)}')
     if edit.get("music") and not file(edit, edit["music"]["file"]).is_file():
         bad.append(f"music file not found: {edit['music']['file']}")
     if bad:
@@ -136,7 +165,14 @@ def check(edit: dict) -> tuple[list[str], list[str]]:
 
     total = sum(c["length"] for c in layout(edit))
     words = words_of(edit)
+    used = {c["enter"] for c in edit["clips"][1:] if c.get("enter")}
+    if edit["clips"][0].get("enter"):
+        warn.append("clip 1 has an enter, but nothing comes before it")
+    if len(used) > 2:
+        warn.append(f"{len(used)} kinds of transition ({', '.join(sorted(used))}); one or two feel planned, more feel random")
     for i, c in enumerate(edit["clips"], 1):
+        if c.get("speed", 1) > 1.6 and any(c["in"] < w["start"] < c["out"] for w in words.get(c["source"], [])):
+            warn.append(f"clip {i}: speech at {c['speed']}x is hard to follow")
         for w in words.get(c["source"], []):
             for edge in ("in", "out"):
                 if w["start"] + 0.04 < c[edge] < w["end"] - 0.04:
@@ -255,25 +291,48 @@ def group(words: list[dict], most: int) -> list[list[dict]]:
 
 def subtitles(edit: dict) -> str | None:
     W, H = edit["size"]
-    cap = {"on": False, "words": 4, "font": "Arial", "size": round(min(W, H) * 0.085), "color": "#FFFFFF", "active": "#FFD84D", "place": 0.72, **(edit.get("captions") or {})}
+    cap = {"on": False, "style": "active", "font": "Arial", "size": round(min(W, H) * 0.085), "color": "#FFFFFF", "active": "#FFD84D", "place": 0.72, **(edit.get("captions") or {})}
+    kind = cap["style"]
+    cap.setdefault("words", {"pop": 1, "clean": 5}.get(kind, 4))
+    paint = lambda c: f"{{\\c{colour(c)}}}"
+    pop = "{\\fscx70\\fscy70\\t(0,90,\\fscx100\\fscy100)}"
     lines = []
     if cap["on"]:
         chunks = group(spoken(edit), cap["words"])
         for i, g in enumerate(chunks):
             nxt = chunks[i + 1][0]["start"] if i + 1 < len(chunks) else math.inf
+            last = min(g[-1]["end"] + 0.25, nxt)
+            text = [clean(x["word"]) for x in g]
+            if kind in ("box", "clean", "pop"):
+                body = " ".join(text)
+                body = {"box": body, "clean": body.lower(), "pop": pop + body.upper()}[kind]
+                lines.append(f"Dialogue: 0,{stamp(g[0]['start'])},{stamp(last)},Caption,,0,0,0,,{body}")
+                continue
             for k, w in enumerate(g):
-                end = g[k + 1]["start"] if k + 1 < len(g) else min(w["end"] + 0.25, nxt)
-                body = " ".join((f"{{\\c{colour(cap['active'])}}}{clean(x['word'])}{{\\c{colour(cap['color'])}}}" if j == k else clean(x["word"])) for j, x in enumerate(g))
+                end = g[k + 1]["start"] if k + 1 < len(g) else last
+                if kind == "build":  # words arrive one by one; the rest hold their place unseen, so the line never jumps
+                    body = " ".join(text[:k + 1]) + ("{\\alpha&HFF&} " + " ".join(text[k + 1:]) if k + 1 < len(g) else "")
+                else:
+                    body = " ".join(paint(cap["active"]) + t + paint(cap["color"]) if j == k else t for j, t in enumerate(text))
                 lines.append(f"Dialogue: 0,{stamp(w['start'])},{stamp(end)},Caption,,0,0,0,,{body}")
     for t in edit.get("titles", []):
-        lines.append(f"Dialogue: 1,{stamp(t['at'])},{stamp(t['at'] + t['length'])},Title,,0,0,0,,{{\\fad(120,120)}}{clean(t['text'])}")
+        look = t.get("style", "plain")
+        entry = pop if look == "big" else "{\\fad(120,120)}"
+        lines.append(f"Dialogue: 1,{stamp(t['at'])},{stamp(t['at'] + t['length'])},Title-{look},,0,0,0,,{entry}{clean(t['text'])}")
     if not lines:
         return None
-    side, edge = round(W * 0.08), max(2, round(cap["size"] * 0.09))
-    style = lambda n, size, align, v: f"Style: {n},{cap['font']},{size},{colour(cap['color'])},{colour(cap['color'])},&H00101010,&H64000000,-1,0,0,0,100,100,0,0,1,{edge},0,{align},{side},{side},{v},1"
+    side = round(W * 0.08)
+
+    def style(name, size, align, v, box=False, bold=-1):
+        edge = round(size * 0.22) if box else max(2, round(size * 0.09))
+        ink, back = colour(cap["color"]), "&H00201810" if box else "&H00101010"
+        return f"Style: {name},{cap['font']},{size},{ink},{ink},{back},{back},{bold},0,0,0,100,100,0,0,{3 if box else 1},{edge},0,{align},{side},{side},{v},-1"
+    size, low = cap["size"], round(H * (1 - cap["place"]))
     return "\n".join(["[Script Info]", "ScriptType: v4.00+", f"PlayResX: {W}", f"PlayResY: {H}", "WrapStyle: 0", "ScaledBorderAndShadow: yes", "",
         "[V4+ Styles]", "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
-        style("Caption", cap["size"], 2, round(H * (1 - cap["place"]))), style("Title", round(cap["size"] * 1.25), 8, round(H * 0.12)), "",
+        style("Caption", round(size * {"pop": 1.6, "clean": .8}.get(kind, 1)), 2, low, box=kind == "box", bold=0 if kind == "clean" else -1),
+        style("Title-plain", round(size * 1.25), 8, round(H * 0.12)), style("Title-big", round(size * 2), 5, 0),
+        style("Title-box", round(size * 1.1), 8, round(H * 0.12), box=True), style("Title-lower", round(size * .75), 1, round(H * .1), box=True), "",
         "[Events]", "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text", *lines, ""])
 
 
@@ -288,27 +347,90 @@ def picture(edit: dict, crop: list | None, fit: str) -> str:
     return f"{first}scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H}"
 
 
-def part(edit: dict, clip: dict, cache: Path) -> tuple[Path, bool]:
+def motion(edit: dict, clip: dict, leave: str | None) -> str:
+    """Camera moves, and the two halves of a zoom or whip transition. `on` counts frames."""
+    W, H = edit["size"]
+    n, k = clip["frames"], min(max(2, round(edit["fps"] * 0.13)), clip["frames"] // 2)
+    zoom, x, y, after = [], "0", "0", ""
+    move, came = clip.get("move"), clip.get("enter")
+    if move == "push-in":
+        zoom.append(f"0.14*on/{n}")
+    elif move == "pull-out":
+        zoom.append(f"0.14*(1-on/{n})")
+    elif move == "punch":
+        zoom.append("0.14")
+    elif move == "shake":
+        zoom.append("0.06")
+        x, y = "iw*0.012*(sin(on*1.9)+0.6*sin(on*3.1))", "ih*0.008*(cos(on*2.3)+0.6*sin(on*4.1))"
+    first, last = f"max(0,1-on/{k})", f"max(0,1-({n - 1}-on)/{k})"
+    edges = [(first, came, f"lt(n,{k})", 1), (last, leave, f"gte(n,{n - k})", -1)]
+    for amount, kind, when, side in edges:
+        if kind == "zoom":
+            zoom.append(f"0.7*pow({amount},2)")
+            after += f",gblur=sigma={W / 90:.1f}:enable='{when}'"
+        elif kind == "whip":
+            zoom.append(f"0.5*min(1,{amount}*3)")
+            x += f"{'+' if side > 0 else '-'}iw*0.16*{amount}"
+            after += f",avgblur=sizeX={max(2, W // 14)}:sizeY=1:enable='{when}'"
+    if not zoom:
+        return ""
+    # twice the size first: the zoom moves in whole pixels, and small ones do not show as jitter
+    return (f",scale={W * 2}:{H * 2},zoompan=z='1+{'+'.join(zoom)}':x='max(0,min(iw-iw/zoom,iw/2-iw/zoom/2+{x}))':y='max(0,min(ih-ih/zoom,ih/2-ih/zoom/2+{y}))'"
+            f":d=1:s={W}x{H}:fps={edit['fps']}{after}")
+
+
+def colours(edit: dict, clip: dict, leave: str | None) -> str:
+    """Effects, and the flash, dip and glitch at the edges."""
+    W, H = edit["size"]
+    n, fps = clip["length"], edit["fps"]
+    px = max(1, round(W / 180))
+    out = {None: "", "film": ",noise=alls=11:allf=t,vignette=PI/5",
+           "vhs": f",eq=saturation=0.7:contrast=0.94:brightness=0.02,gblur=sigma={W / 900:.2f}:steps=1,rgbashift=rh={px}:bh=-{px},noise=alls=16:allf=t,drawgrid=w=iw+2:h={max(3, H // 360)}:t=1:c=black@0.22",
+           "split": f",rgbashift=rh={px * 2}:bh=-{px * 2}",
+           # a sharp band across the middle, soft above and below. The mask is drawn once and reused.
+           "tiny": (f",format=gbrp,eq=saturation=1.35:contrast=1.06,format=gbrp,split[ta][tb];[tb]gblur=sigma={W / 110:.1f}[tc];"
+                    f"color=black:s={W}x{H}:r={fps},trim=end_frame=1,format=gbrp,geq=r='255*min(1,max(0,abs(Y/H-0.55)-0.1)*5)':g='255*min(1,max(0,abs(Y/H-0.55)-0.1)*5)':b='255*min(1,max(0,abs(Y/H-0.55)-0.1)*5)',loop=-1:1[tm];"
+                    "[ta][tc][tm]maskedmerge")}[clip.get("effect")]
+    for kind, start, a, b in ((clip.get("enter"), True, 0, min(.2, n / 2)), (leave, False, n - min(.1, n / 2), min(.1, n / 2))):
+        way = "in" if start else "out"
+        if kind in ("flash", "dip"):
+            out += f",fade=t={way}:st={a:.4f}:d={b:.4f}:color={'white' if kind == 'flash' else 'black'}"
+        elif kind == "glitch":
+            when = f"lt(t,{b * .7:.4f})" if start else f"gte(t,{a:.4f})"
+            out += f",rgbashift=rh={px * 5}:bh=-{px * 4}:gv={px * 2}:enable='{when}',noise=alls=45:allf=t:enable='{when}'"
+    return out
+
+
+def part(edit: dict, clip: dict, cache: Path, leave: str | None = None) -> tuple[Path, bool]:
     """One clip as its own file. The name comes from everything that shapes it, so an unchanged clip is reused."""
     src = file(edit, edit["sources"][clip["source"]])
     st = src.stat()
     fit = clip.get("fit", edit["fit"])
-    key = json.dumps([4, str(src), st.st_size, st.st_mtime_ns, edit["size"], edit["fps"], fit, clip["in"], clip["frames"], clip.get("crop"), clip.get("volume", 1)])
+    look = clip.get("look", edit.get("look"))
+    cube = asset(edit, look, "looks", ".cube").read_bytes() if look and look != "none" else b""
+    lut = hashlib.sha256(cube).hexdigest()[:16] if cube else ""
+    speed = clip.get("speed", 1)
+    leave = leave if leave != "none" else None
+    key = json.dumps([5, lut, speed, clip.get("move"), clip.get("effect"), clip.get("enter"), leave, str(src), st.st_size, st.st_mtime_ns, edit["size"], edit["fps"], fit, clip["in"], clip["frames"], clip.get("crop"), clip.get("volume", 1)])
     out = cache / f"{hashlib.sha256(key.encode()).hexdigest()[:20]}.mkv"
     if out.exists():
         return out, False
     m, n = probe(src), clip["length"]
+    if lut:
+        (cache / f"{lut}.cube").write_bytes(cube)
+    grade = f",lut3d={lut}.cube" if lut else ""
+    tempo = "".join(f",atempo={f:.6f}" for f in ([] if speed == 1 else [speed] if .5 <= speed <= 2 else [speed ** .5] * 2))
     args = ["-loop", "1", "-i", src] if m["image"] else ["-ss", clip["in"], "-i", src]
     sound = "[0:a]" if m["audio"] else "[1:a]"
     if not m["audio"]:
         args += ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]
     fade = min(0.008, n / 4)  # a tiny fade stops clicks where two parts meet
-    graph = (f"[0:v]setpts=PTS-STARTPTS,fps={edit['fps']},{picture(edit, clip.get('crop'), fit)},tpad=stop_mode=clone:stop_duration=1,setsar=1,format=yuv420p[v];"
-             f"{sound}asetpts=PTS-STARTPTS,aresample=48000,aformat=channel_layouts=stereo,volume={clip.get('volume', 1)},apad,atrim=duration={n:.6f},"
+    graph = (f"[0:v]setpts=(PTS-STARTPTS)/{speed},fps={edit['fps']},{picture(edit, clip.get('crop'), fit)},setsar=1{motion(edit, clip, leave)}{grade}{colours(edit, clip, leave)},tpad=stop_mode=clone:stop_duration=1,setsar=1,format=yuv420p[v];"
+             f"{sound}asetpts=PTS-STARTPTS,aresample=48000{tempo},aformat=channel_layouts=stereo,volume={clip.get('volume', 1)},apad,atrim=duration={n:.6f},"
              f"afade=t=in:d={fade:.4f},afade=t=out:st={n - fade:.6f}:d={fade:.4f}[a]")
     tmp = out.with_suffix(".tmp.mkv")
     ffmpeg(*args, "-filter_complex", graph, "-map", "[v]", "-map", "[a]", "-frames:v", clip["frames"], "-t", f"{n:.6f}",
-           "-c:v", "libx264", "-preset", "veryfast", "-crf", "16", "-c:a", "pcm_s16le", tmp)
+           "-c:v", "libx264", "-preset", "veryfast", "-crf", "16", "-c:a", "pcm_s16le", tmp, cwd=cache)
     tmp.replace(out)
     return out, True
 
@@ -324,7 +446,7 @@ def render(edit: dict, out: Path, draft: bool = False) -> dict:
     cache = edit["_dir"] / ".engine"
     cache.mkdir(exist_ok=True)
     clips = layout(edit)
-    made = [part(edit, c, cache) for c in clips]
+    made = [part(edit, c, cache, nxt.get("enter")) for c, nxt in zip(clips, [*clips[1:], {}])]
     total = sum(c["length"] for c in clips)
     (cache / "list.txt").write_text("".join(f"file '{p.name}'\n" for p, _ in made), encoding="utf-8")
 
@@ -348,13 +470,89 @@ def render(edit: dict, out: Path, draft: bool = False) -> dict:
         graph += [f"[{n}:a]aresample=48000,aformat=channel_layouts=stereo,volume={mu.get('volume', 0.25)},atrim=duration={total:.6f},afade=t=out:st={max(0, total - 1.5):.3f}:d=1.5[mus]",
                   "[0:a]asplit[talk][duck]", "[mus][duck]sidechaincompress=threshold=0.03:ratio=8:attack=20:release=400[low]",
                   "[talk][low]amix=inputs=2:duration=first:normalize=0[mix]"]
-        a = "mix"
-    graph.append(f"[{a}]loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000[aout]")
+        a, n = "mix", n + 1
+    if edit.get("sounds"):
+        ends = []
+        for x in edit["sounds"]:
+            args += ["-i", asset(edit, x["sound"], "sounds", ".wav")]
+            graph.append(f"[{n}:a]aresample=48000,aformat=channel_layouts=stereo,volume={x.get('volume', 0.5)},adelay={max(0, round(x['at'] * 1000))}:all=1[s{n}]")
+            ends.append(f"[s{n}]")
+            n += 1
+        graph.append(f"[{a}]{''.join(ends)}amix=inputs={len(ends) + 1}:duration=first:normalize=0[fx]")
+        a = "fx"
+    level = "loudnorm=I=-14:TP=-1.5:LRA=11," if total >= 3 else ""  # it needs 3 seconds to measure; shorter silence breaks it
+    graph.append(f"[{a}]{level}aresample=48000[aout]")
     out = out.resolve()
     out.parent.mkdir(parents=True, exist_ok=True)
     ffmpeg(*args, "-filter_complex", ";".join(graph), "-map", "[vout]", "-map", "[aout]", "-t", f"{total:.6f}", "-c:v", "libx264", "-preset", "veryfast" if draft else "medium",
            "-crf", "26" if draft else "19", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", out, cwd=cache)
     return {"file": str(out), "seconds": round(total, 2), "parts": len(made), "made_again": sum(new for _, new in made), "warnings": warn}
+
+
+# ---------- music ----------
+
+def beats(path: Path) -> dict:
+    """Tempo and beat times of a song: how fast the loudness rises, then the steady pulse that fits those rises best."""
+    rate, hop = 11025, 128
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-i", str(path), "-ac", "1", "-ar", str(rate), "-f", "s16le", "-"], capture_output=True).stdout
+    s = array("h", raw[:len(raw) // 2 * 2])
+    if len(s) < rate * 2:
+        raise EditError(f"{path.name} is too short, or has no sound")
+    loud = [math.log1p(sum(abs(v) for v in s[i:i + hop:2]) / hop / 40) for i in range(0, len(s) - hop, hop)]
+    rise = [max(0.0, b - a) for a, b in zip(loud, loud[2:])]
+    per = rate / hop
+    around = lambda i: max(rise[max(0, i - 2):i + 3], default=0)
+    used = rise[:int(per * 90)]  # a minute and a half is enough to find the tempo
+    if sum(used) < 1e-6:
+        raise EditError(f"No beat found in {path.name}")
+
+    def fit(gap):  # best total of rises on a pulse with this gap, and where that pulse starts
+        steps = max(1, int(gap // 2))
+        return max((sum(used[int(o + k * gap)] for k in range(int((len(used) - 1 - o) / gap) + 1)) / (len(used) / gap), o) for o in (j * gap / steps for j in range(steps)))
+    best = (0.0, 0.0, 120.0)
+    smooth = [used[max(0, i - 1)] * .5 + v + used[min(len(used) - 1, i + 1)] * .5 for i, v in enumerate(used)]
+    used = smooth
+    for tenth in range(1400, 3601):  # 70 to 180 beats a minute
+        bpm = tenth / 20
+        score, start = fit(per * 60 / bpm)
+        score *= math.exp(-.5 * (math.log2(bpm / 118) / .9) ** 2)  # when two tempos fit, take the one people tap
+        if score > best[0]:
+            best = (score, start, bpm)
+    _, at, bpm = best
+    out, gap = [], per * 60 / bpm
+    while at < len(rise):  # follow the song if it drifts a little
+        i = round(at)
+        near = max(range(max(0, i - 3), min(len(rise), i + 4)), key=lambda j: rise[j], default=i)
+        if rise[near] > .3 * around(i) and rise[near] > .05:
+            at += (near - at) * .3
+        out.append(round(max(0, at + 1) / per, 3))
+        at += gap
+    return {"bpm": round(bpm, 1), "beats": out}
+
+
+def montage(song: Path, shots: list[Path], out: Path, size: list[int], length: float, every: int) -> dict:
+    """Cuts on the beat. Every fourth cut gets a flash; pictures move slowly so they do not look frozen."""
+    fps, b = 30, beats(song)
+    length = min(length, probe(song)["length"])
+    marks = [0, *(round(t * fps) for t in b["beats"][::every] if .25 < t < length - .25), round(length * fps)]
+    rel = lambda p: p.resolve().as_posix() if p.resolve().parent != out.resolve().parent else p.name
+    info = [probe(p) for p in shots]
+    clips, used = [], [0.0] * len(shots)
+    for i, (a, z) in enumerate(zip(marks, marks[1:])):
+        k, n = i % len(shots), (z - a) / fps
+        if n < 2 / fps:
+            continue
+        m = info[k]
+        if not m["image"] and used[k] + n > m["length"]:
+            used[k] = 0.0  # this shot ran out: start it again
+        if not m["image"] and n > m["length"]:
+            raise EditError(f"{shots[k].name} is shorter than one cut ({n:.1f} s). Use a lower --every or a longer shot")
+        start = 0.0 if m["image"] else used[k]
+        used[k] += n
+        clips.append({"source": f"shot{k + 1}", "in": round(start, 4), "out": round(start + n, 4), "volume": 0, **({"move": ("push-in", "pull-out")[i % 2]} if m["image"] else {}), **({"enter": "flash"} if i and i % 4 == 0 else {})})
+    edit = {"size": size, "fps": fps, "sources": {f"shot{i + 1}": rel(p) for i, p in enumerate(shots)}, "clips": clips, "music": {"file": rel(song), "volume": 1}}
+    out.write_text(json.dumps(edit, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return {"bpm": b["bpm"], "cuts": len(clips), "seconds": round(marks[-1] / fps, 2)}
 
 
 def sheet(video: Path, out: Path, count: int) -> None:
@@ -370,6 +568,9 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("words"); p.add_argument("file", type=Path); p.add_argument("-o", type=Path, default=Path("words.json")); p.add_argument("--model", default="small"); p.add_argument("--language")
     p = sub.add_parser("rough"); p.add_argument("file", type=Path); p.add_argument("-o", type=Path, default=Path("edit.json")); p.add_argument("--words", type=Path)
     p.add_argument("--wide", action="store_true", help="1920x1080 instead of 1080x1920"); p.add_argument("--gap", type=float, default=0.5); p.add_argument("--pad", type=float, default=0.12); p.add_argument("--noise", type=float, default=-35)
+    p = sub.add_parser("beats", help="print the tempo and beat times of a song"); p.add_argument("song", type=Path)
+    p = sub.add_parser("montage"); p.add_argument("song", type=Path); p.add_argument("shots", type=Path, nargs="+"); p.add_argument("-o", type=Path, default=Path("edit.json"))
+    p.add_argument("--wide", action="store_true"); p.add_argument("--length", type=float, default=20); p.add_argument("--every", type=int, default=2, help="cut every so many beats")
     p = sub.add_parser("check"); p.add_argument("edit", type=Path)
     p = sub.add_parser("render"); p.add_argument("edit", type=Path); p.add_argument("-o", type=Path, default=Path("out.mp4")); p.add_argument("--draft", action="store_true", help="half size and quick, for checking")
     p = sub.add_parser("sheet"); p.add_argument("video", type=Path); p.add_argument("-o", type=Path, default=Path("sheet.jpg")); p.add_argument("--count", type=int, default=12)
@@ -383,6 +584,11 @@ def main(argv: list[str] | None = None) -> int:
             e = rough(a.file, a.o, [1920, 1080] if a.wide else [1080, 1920], a.words, a.gap, a.pad, a.noise)
             kept = sum(c["out"] - c["in"] for c in e["clips"])
             print(f"{len(e['clips'])} parts, {kept:.1f} s kept of {probe(a.file)['length']:.1f} s -> {a.o}")
+        elif a.cmd == "beats":
+            print(json.dumps(beats(a.song)))
+        elif a.cmd == "montage":
+            m = montage(a.song, a.shots, a.o, [1920, 1080] if a.wide else [1080, 1920], a.length, max(1, a.every))
+            print(f"{m['cuts']} cuts at {m['bpm']} beats a minute, {m['seconds']} s -> {a.o}")
         elif a.cmd == "check":
             bad, warn = check(load(a.edit))
             print("\n".join([f"ERROR  {x}" for x in bad] + [f"LOOK   {x}" for x in warn]) or "No problems found")

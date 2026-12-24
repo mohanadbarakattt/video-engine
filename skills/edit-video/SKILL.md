@@ -14,8 +14,9 @@ The engine is `${CLAUDE_PLUGIN_ROOT}/engine.py`. If that path did not fill in, u
 5. **Now edit for real.** Change the clips in `edit.json`: pick the parts, change their order, open on the strongest line. Use the `find-moments` skill for long recordings.
 6. **Check.** `python engine.py check edit.json`. Fix every ERROR. Fix each LOOK line or be able to say why it stays.
 7. **Draft.** `python engine.py render edit.json -o draft.mp4 --draft`, then `python engine.py sheet draft.mp4 -o sheet.jpg` and look at the image.
-8. **Review** with the `review-cut` skill. Fix, then render again. Only changed parts are made again, so this is quick. Stop after three rounds.
-9. **Final.** Render without `--draft`. Tell the person the length, what you cut, and anything you could not judge, such as how the music feels.
+8. **Style**, if it helps, with the `style-and-motion` skill. For music-led videos start from `beat-montage`, and for a video with no structure yet from `video-formats`.
+9. **Review** with the `review-cut` skill. Fix, then render again. Only changed parts are made again, so this is quick. Stop after three rounds.
+10. **Final.** Render without `--draft`. Tell the person the length, what you cut, and anything you could not judge, such as how the music feels.
 
 ## Rules
 - Cut in the gaps between words, never inside one.
