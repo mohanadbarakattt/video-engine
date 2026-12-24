@@ -1,6 +1,6 @@
 ---
 name: video-formats
-description: Use when someone wants a video but has no structure yet. Picks a proven short format, such as a list, myth and fact, tutorial, story or before and after, and turns it into a shot list and edit.
+description: Use when someone wants a video but has no structure yet. Picks a short format, such as a list, myth and fact, tutorial, story or before and after, and turns it into a shot list and edit.
 ---
 
 # Pick a format
