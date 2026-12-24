@@ -1,0 +1,10 @@
+{
+  "name": "video-engine",
+  "version": "0.1.0",
+  "description": "Edit videos by editing one JSON file: rough cuts, captions, titles, b-roll and music, rendered on your own computer.",
+  "author": {
+    "name": "Mohanad Barakat"
+  },
+  "repository": "https://github.com/mohanadbarakattt/video-engine",
+  "license": "MIT"
+}

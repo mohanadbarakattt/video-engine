@@ -1,0 +1,36 @@
+{
+  "size": [
+    1080,
+    1920
+  ],
+  "fps": 30,
+  "sources": {
+    "talk": "talk.mp4"
+  },
+  "words": {
+    "talk": "words.json"
+  },
+  "clips": [
+    {
+      "source": "talk",
+      "in": 0.0,
+      "out": 4.2
+    },
+    {
+      "source": "talk",
+      "in": 6.1,
+      "out": 12.8
+    }
+  ],
+  "titles": [
+    {
+      "text": "Say the best part first",
+      "at": 0,
+      "length": 2.5
+    }
+  ],
+  "captions": {
+    "on": true,
+    "words": 4
+  }
+}
