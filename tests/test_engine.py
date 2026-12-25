@@ -137,6 +137,17 @@ class Engine(unittest.TestCase):
         green = [i // 3 % 320 for i in range(0, len(raw), 3) if raw[i + 1] > 170 and raw[i] < 110]
         self.assertGreater(sum(green) / len(green), 160)  # the first word sits on the right
 
+    def test_music_by_name(self):
+        out = self.dir / "named.mp4"
+        en.render(self.edit(clips=[{"source": "red", "in": 0, "out": 1}], music={"file": "sunny", "volume": 1}), out)
+        self.assertTrue(out.is_file())
+        self.assertIn("sunny", en.check(self.edit(clips=[{"source": "red", "in": 0, "out": 1}], music={"file": "nope"}))[0][0])
+
+    def test_every_asset_is_credited(self):
+        text = (en.ASSETS / "CREDITS.md").read_text(encoding="utf-8")
+        for f in [*(en.ASSETS / "music").iterdir(), *(en.ASSETS / "sounds").iterdir()]:
+            self.assertIn(f"`{f.stem}`", text)
+
     def test_sounds_land_where_asked(self):
         out = self.dir / "sfx.mp4"
         en.render(self.edit(clips=[{"source": "red", "in": 0, "out": 3}], sounds=[{"sound": "hit", "at": 1.5}, {"sound": "music.wav", "at": 2.8, "volume": .01}]), out)

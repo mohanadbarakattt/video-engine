@@ -27,7 +27,7 @@ One JSON file holds the whole video. Times are seconds in the original recording
 | `fit` | `crop` fills the frame. `blur` shows the whole picture on a blurred copy of itself. Works for the whole video or one clip |
 | `words` | Timed words for a source, made by `engine.py words`. Needed for captions |
 | `broll` | Pictures or footage over the main track. The main sound keeps playing |
-| `music` | Loops to fit, gets quieter under speech and fades out at the end |
+| `music` | Your file, or a track from `assets/music` by name, such as `sunny`. Loops to fit, gets quieter under speech and fades out at the end |
 
 ## Style
 
@@ -55,8 +55,8 @@ Everything here is optional. `assets/gallery.webp` shows each look, effect and t
 | `enter` | clip | How it arrives from the clip before: `dip` (through black) `flash` `zoom` `whip` `glitch`. The length does not change |
 | `style` | captions | `active` (spoken word coloured) `pop` (one big word) `box` `clean` (small, lower case) `build` (words arrive one by one) |
 | `style` | a title | `plain` (top) `big` (middle) `box` (top) `lower` (bottom left, for names) |
-| `sounds` | whole video | `whoosh` `pop` `click` `hit` `riser` `shutter` `ding`, or your own file |
+| `sounds` | whole video | `whoosh` `pop` `click` `hit` `riser` `shutter` `ding`, any other name in `assets/sounds`, or your own file |
 
-Looks and effects apply to the main clips, not to `broll`. The looks and sounds are made by `assets/make.py` from maths, so they are free to use under the same MIT licence.
+Looks and effects apply to the main clips, not to `broll`. Everything in `assets` is free to use, also in videos you sell: see [assets/CREDITS.md](assets/CREDITS.md).
 
 Sound is evened out to -14 LUFS (videos of 3 seconds or more). Rendered parts are kept in a `.engine` folder beside the edit file, which you can delete at any time.

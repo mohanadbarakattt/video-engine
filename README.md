@@ -51,7 +51,7 @@ To cut photos and clips to a song: `python engine.py montage song.mp3 a.jpg b.mp
 | `lesson-video` | Tutorials and walkthroughs people can follow |
 | `review-cut` | Checks a draft before you post it |
 
-`assets/` holds 6 looks and 7 sound effects, all made by one small script you can change.
+`assets/` holds 6 looks, 14 music tracks and 54 sounds. All are free to use, also in videos you sell: see [CREDITS.md](assets/CREDITS.md).
 
 The file format is in [EDIT-FILE.md](EDIT-FILE.md).
 
@@ -62,6 +62,6 @@ The file format is in [EDIT-FILE.md](EDIT-FILE.md).
 - An AI sees stills and words, not movement or music. Watch the result before you post it.
 - Tested on Windows with FFmpeg 9. It should run on macOS and Linux, but that is not tested yet.
 
-The idea to cover formats, beat edits and local effects came from *200+ Claude Video Codes* by Maverick AI (@MavGPT). The code, skills, looks and sounds here are our own.
+The idea to cover formats, beat edits and local effects came from *200+ Claude Video Codes* by Maverick AI (@MavGPT). The code, skills, looks and music here are our own. Most sounds are CC0 recordings by the people in the credits.
 
 MIT licence. FFmpeg and faster-whisper have their own licences.

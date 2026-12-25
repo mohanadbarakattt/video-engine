@@ -76,7 +76,7 @@ def file(edit: dict, name: str) -> Path:
 
 
 def asset(edit: dict, name: str, kind: str, ext: str) -> Path:
-    """A built-in look or sound by name, or your own file."""
+    """A built-in look, sound or music track by name, or your own file."""
     own = ASSETS / kind / f"{name}{ext}"
     return own if re.fullmatch(r"[a-z-]+", str(name)) and own.is_file() else file(edit, str(name))
 
@@ -158,8 +158,8 @@ def check(edit: dict) -> tuple[list[str], list[str]]:
     for name, known in [((edit.get("captions") or {}).get("style"), CAPTIONS), *((t.get("style"), TITLES) for t in edit.get("titles", []))]:
         if name and name not in known:
             bad.append(f'text style "{name}" is not one of {", ".join(known)}')
-    if edit.get("music") and not file(edit, edit["music"]["file"]).is_file():
-        bad.append(f"music file not found: {edit['music']['file']}")
+    if edit.get("music") and not asset(edit, edit["music"]["file"], "music", ".m4a").is_file():
+        bad.append(f'music "{edit["music"]["file"]}" not found: use {", ".join(sorted(p.stem for p in (ASSETS / "music").glob("*.m4a")))}, or a file')
     if bad:
         return bad, warn
 
@@ -466,7 +466,7 @@ def render(edit: dict, out: Path, draft: bool = False) -> dict:
     a = "0:a"
     if edit.get("music"):
         mu = edit["music"]
-        args += ["-stream_loop", "-1", "-i", file(edit, mu["file"])]
+        args += ["-stream_loop", "-1", "-i", asset(edit, mu["file"], "music", ".m4a")]
         graph += [f"[{n}:a]aresample=48000,aformat=channel_layouts=stereo,volume={mu.get('volume', 0.25)},atrim=duration={total:.6f},afade=t=out:st={max(0, total - 1.5):.3f}:d=1.5[mus]",
                   "[0:a]asplit[talk][duck]", "[mus][duck]sidechaincompress=threshold=0.03:ratio=8:attack=20:release=400[low]",
                   "[talk][low]amix=inputs=2:duration=first:normalize=0[mix]"]

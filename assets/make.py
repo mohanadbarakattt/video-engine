@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Makes the looks (.cube colour files) and sound effects in this folder, from maths only. Nothing is sampled or copied.
+"""Makes the looks (.cube colour files) and seven of the sounds in this folder, from maths only. CREDITS.md lists where the rest come from.
 
   python assets/make.py          make them all again
 Change a function below, run it, and your version is used in every video.
