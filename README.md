@@ -46,6 +46,9 @@ To cut photos and clips to a song: `python engine.py montage song.mp3 a.jpg b.mp
 | `beat-montage` | Cuts photos and clips to the beat of a song |
 | `ai-shots` | Writes prompts for AI video tools that turn a photo into a shot |
 | `make-ad` | Short ads from real product facts |
+| `fill-the-phone` | Frames a wide recording for a tall video |
+| `gaming-video` | Turns a session or stream into a story |
+| `lesson-video` | Tutorials and walkthroughs people can follow |
 | `review-cut` | Checks a draft before you post it |
 
 `assets/` holds 6 looks and 7 sound effects, all made by one small script you can change.

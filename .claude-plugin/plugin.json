@@ -1,6 +1,6 @@
 {
   "name": "video-engine",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Edit videos by editing one JSON file: rough cuts, beat montages, captions, looks, transitions, sound effects, b-roll and music, rendered on your own computer.",
   "author": {
     "name": "Mohanad Barakat"
