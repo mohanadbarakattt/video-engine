@@ -65,3 +65,6 @@ The file format is in [EDIT-FILE.md](EDIT-FILE.md).
 The idea to cover formats, beat edits and local effects came from *200+ Claude Video Codes* by Maverick AI (@MavGPT). The code, skills, looks and music here are our own. Most sounds are CC0 recordings by the people in the credits.
 
 MIT licence. FFmpeg and faster-whisper have their own licences.
+
+
+Like this? Tip $5 in crypto: https://nowpayments.io/payment/?iid=5335075414
